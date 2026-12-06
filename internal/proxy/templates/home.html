@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
+    <title>soulteary/apt-proxy</title>
+    <link rel="icon" type="image/png" href="/static/apt-proxy-logo.png">
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg: #f5f4f1;
+            --surface: #ffffff;
+            --border: #ececec;
+            --text: #2a2a2a;
+            --text-muted: #6b6b6b;
+            --accent: #c17521;
+            --accent-soft: #f2a040;
+            --accent-tint: rgba(193, 117, 33, 0.08);
+            --shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+            --radius: 14px;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font: 400 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 720px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .hero {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            padding: 28px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .hero__logo {
+            flex: 0 0 auto;
+            width: 96px;
+            height: 96px;
+            border-radius: 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            padding: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.15s ease;
+        }
+
+        .hero__logo:hover {
+            transform: translateY(-1px);
+        }
+
+        .hero__logo img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .hero__body {
+            min-width: 0;
+        }
+
+        .hero__title {
+            margin: 0 0 6px;
+            font-size: 22px;
+            line-height: 1.3;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+        }
+
+        .hero__title a {
+            color: var(--text);
+            text-decoration: none;
+            transition: color 0.15s ease;
+        }
+
+        .hero__title a:hover {
+            color: var(--accent);
+        }
+
+        .hero__desc {
+            margin: 0;
+            font-size: 14px;
+            color: var(--text-muted);
+            line-height: 1.55;
+        }
+
+        .stats {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            overflow: hidden;
+        }
+
+        .stat {
+            padding: 22px 18px;
+            text-align: center;
+            text-decoration: none;
+            color: var(--text-muted);
+            border-right: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+            cursor: default;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .stat:nth-child(3n) {
+            border-right: none;
+        }
+
+        .stat:nth-last-child(-n+3) {
+            border-bottom: none;
+        }
+
+        .stat--link {
+            cursor: pointer;
+        }
+
+        .stat--link:hover {
+            background: var(--accent-tint);
+            color: var(--accent);
+        }
+
+        .stat__value {
+            display: block;
+            font-size: 22px;
+            line-height: 1.2;
+            font-weight: 600;
+            color: var(--accent);
+            margin-bottom: 4px;
+            letter-spacing: -0.01em;
+        }
+
+        .stat__label {
+            font-size: 12px;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+        }
+
+        .footer {
+            text-align: center;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .footer a {
+            color: var(--text-muted);
+            text-decoration: none;
+            transition: color 0.15s ease;
+        }
+
+        .footer a:hover {
+            color: var(--accent);
+        }
+
+        @media (max-width: 560px) {
+            .hero {
+                flex-direction: column;
+                align-items: flex-start;
+                padding: 22px;
+            }
+
+            .hero__logo {
+                width: 72px;
+                height: 72px;
+                border-radius: 14px;
+            }
+
+            .stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .stat {
+                border-right: 1px solid var(--border);
+                border-bottom: 1px solid var(--border);
+            }
+
+            .stat:nth-child(3n) {
+                border-right: 1px solid var(--border);
+            }
+
+            .stat:nth-child(2n) {
+                border-right: none;
+            }
+
+            .stat:nth-last-child(-n+3) {
+                border-bottom: 1px solid var(--border);
+            }
+
+            .stat:nth-last-child(-n+2) {
+                border-bottom: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <main class="container">
+        <section class="hero">
+            <a href="https://github.com/soulteary/apt-proxy" target="_blank" rel="noopener" class="hero__logo">
+                <img src="/static/apt-proxy-logo.png" alt="APT Proxy" width="96" height="96">
+            </a>
+            <div class="hero__body">
+                <h1 class="hero__title">
+                    <a href="https://github.com/soulteary/apt-proxy" target="_blank" rel="noopener">soulteary/apt-proxy</a>
+                </h1>
+                <p class="hero__desc">A lightweight and reliable package cache for Ubuntu, Debian, CentOS and Alpine. Designed for everyday workstations and Docker workflows.</p>
+            </div>
+        </section>
+
+        <section class="stats" aria-label="Runtime statistics">
+            <div class="stat">
+                <span class="stat__value">{{.CacheSize}}</span>
+                <span class="stat__label">Cache size</span>
+            </div>
+            <div class="stat">
+                <span class="stat__value">{{.FilesNumber}}</span>
+                <span class="stat__label">Files</span>
+            </div>
+            <div class="stat">
+                <span class="stat__value">{{.AvailableSize}}</span>
+                <span class="stat__label">Available</span>
+            </div>
+            <div class="stat">
+                <span class="stat__value">{{.MemoryUsage}}</span>
+                <span class="stat__label">Memory</span>
+            </div>
+            <div class="stat">
+                <span class="stat__value">{{.Goroutines}}</span>
+                <span class="stat__label">Goroutines</span>
+            </div>
+            <a href="https://github.com/soulteary/apt-proxy/issues" target="_blank" rel="noopener" class="stat stat--link">
+                <span class="stat__value">GitHub</span>
+                <span class="stat__label">Feedback</span>
+            </a>
+        </section>
+
+        <p class="footer">
+            <a href="/traffic">Cache traffic</a> &middot;
+            <a href="https://github.com/soulteary/apt-proxy" target="_blank" rel="noopener">github.com/soulteary/apt-proxy</a>
+        </p>
+    </main>
+</body>
+
+</html>

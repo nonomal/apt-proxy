@@ -1,151 +1,233 @@
+// Copyright 2022 Su Yang
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 package mirrors
 
 import (
 	"regexp"
 	"strings"
 
-	Define "github.com/soulteary/apt-proxy/define"
+	"github.com/soulteary/apt-proxy/internal/distro"
 )
 
-func GenerateMirrorListByPredefined(osType int) (mirrors []string) {
-	var src []Define.UrlWithAlias
-	switch osType {
-	case Define.TYPE_LINUX_ALL_DISTROS:
-		src = append(src, Define.BUILDIN_UBUNTU_MIRRORS...)
-		src = append(src, Define.BUILDIN_UBUNTU_PORTS_MIRRORS...)
-		src = append(src, Define.BUILDIN_DEBIAN_MIRRORS...)
-		src = append(src, Define.BUILDIN_CENTOS_MIRRORS...)
-		src = append(src, Define.BUILDIN_ALPINE_MIRRORS...)
-	case Define.TYPE_LINUX_DISTROS_UBUNTU:
-		src = Define.BUILDIN_UBUNTU_MIRRORS
-	case Define.TYPE_LINUX_DISTROS_UBUNTU_PORTS:
-		src = Define.BUILDIN_UBUNTU_PORTS_MIRRORS
-	case Define.TYPE_LINUX_DISTROS_DEBIAN:
-		src = Define.BUILDIN_DEBIAN_MIRRORS
-	case Define.TYPE_LINUX_DISTROS_CENTOS:
-		src = Define.BUILDIN_CENTOS_MIRRORS
-	case Define.TYPE_LINUX_DISTROS_ALPINE:
-		src = Define.BUILDIN_ALPINE_MIRRORS
+// builtinMirrorURLs converts distro URLWithAlias list to full URL strings (single source for built-in mirrors).
+func builtinMirrorURLs(mirrors []distro.URLWithAlias) []string {
+	out := make([]string, 0, len(mirrors))
+	for _, m := range mirrors {
+		out = append(out, GetFullMirrorURL(m))
+	}
+	return out
+}
+
+// builtinDistro consolidates the per-mode built-in metadata so the switch
+// blocks below collapse into a single table-driven lookup.
+type builtinDistro struct {
+	mirrors      []distro.URLWithAlias
+	benchmarkURL string
+	hostPattern  *regexp.Regexp
+	// officialURL is empty for a distribution without an official address.
+	officialURL string
+}
+
+// builtinByMode is the single source of truth for built-in (compile-time)
+// mirror metadata, keyed by distro type. Registry-loaded data overrides this
+// at runtime.
+var builtinByMode = map[int]builtinDistro{
+	distro.TypeUbuntu: {
+		mirrors:      distro.BuiltinUbuntuMirrors,
+		benchmarkURL: distro.UbuntuBenchmarkURL,
+		hostPattern:  distro.UbuntuHostPattern,
+		officialURL:  distro.UbuntuOfficialURL,
+	},
+	distro.TypeUbuntuPorts: {
+		mirrors:      distro.BuiltinUbuntuPortsMirrors,
+		benchmarkURL: distro.UbuntuPortsBenchmarkURL,
+		hostPattern:  distro.UbuntuPortsHostPattern,
+		officialURL:  distro.UbuntuPortsOfficialURL,
+	},
+	distro.TypeDebian: {
+		mirrors:      distro.BuiltinDebianMirrors,
+		benchmarkURL: distro.DebianBenchmarkURL,
+		hostPattern:  distro.DebianHostPattern,
+		officialURL:  distro.DebianOfficialURL,
+	},
+	distro.TypeCentOS: {
+		mirrors:      distro.BuiltinCentosMirrors,
+		benchmarkURL: distro.CentosBenchmarkURL,
+		hostPattern:  distro.CentosHostPattern,
+	},
+	distro.TypeAlpine: {
+		mirrors:      distro.BuiltinAlpineMirrors,
+		benchmarkURL: distro.AlpineBenchmarkURL,
+		hostPattern:  distro.AlpineHostPattern,
+		officialURL:  distro.AlpineOfficialURL,
+	},
+}
+
+var ubuntuGeoMirrorLookup = GetUbuntuMirrorUrlsByGeo
+
+// GetGeoMirrorUrlsByMode returns the candidate upstream mirror URLs
+// for the given proxy mode. When reg is non-nil, registry-loaded
+// mirrors are preferred over the compile-time built-ins.
+func GetGeoMirrorUrlsByMode(reg *distro.Registry, mode int) []string {
+	return GetGeoMirrorUrlsByModeWithLookup(reg, mode, ubuntuGeoMirrorLookup)
+}
+
+// GetGeoMirrorUrlsByModeWithLookup uses caller-owned discovery without mutating
+// process-wide lookup state. Configuration and built-in fallback remain unchanged.
+func GetGeoMirrorUrlsByModeWithLookup(reg *distro.Registry, mode int, lookup func() ([]string, error)) (mirrors []string) {
+	// Prefer user-configured registry mirrors. The daemon also seeds the
+	// registry with built-ins, which must not suppress Ubuntu geo discovery.
+	if reg != nil {
+		if d, ok := reg.GetByType(mode); ok && len(d.Mirrors) > 0 {
+			if mode != distro.TypeUbuntu || !d.Builtin {
+				for _, m := range d.Mirrors {
+					mirrors = append(mirrors, GetFullMirrorURL(m))
+				}
+				if len(mirrors) > 0 {
+					return mirrors
+				}
+			}
+		}
 	}
 
-	for _, mirror := range src {
-		mirrors = append(mirrors, mirror.URL)
+	// Ubuntu's mirrors.txt endpoint lists archive mirrors. It does not
+	// guarantee that those hosts also publish the distinct ubuntu-ports
+	// archive, so only use geo-discovered candidates for regular Ubuntu.
+	if mode == distro.TypeUbuntu && lookup != nil {
+		online, err := lookup()
+		if err == nil && len(online) > 0 {
+			return online
+		}
+		// Geo failed: fall through to the built-in archive mirrors.
+	}
+
+	// Other single-distro modes: just return their built-in list.
+	if b, ok := builtinByMode[mode]; ok {
+		return builtinMirrorURLs(b.mirrors)
+	}
+
+	// Fallback: aggregate all known built-in mirrors (used by ALL_DISTROS).
+	for _, b := range builtinByMode {
+		mirrors = append(mirrors, builtinMirrorURLs(b.mirrors)...)
 	}
 	return mirrors
 }
 
-var BUILDIN_UBUNTU_MIRRORS = GenerateMirrorListByPredefined(Define.TYPE_LINUX_DISTROS_UBUNTU)
-var BUILDIN_UBUNTU_PORTS_MIRRORS = GenerateMirrorListByPredefined(Define.TYPE_LINUX_DISTROS_UBUNTU_PORTS)
-var BUILDIN_DEBIAN_MIRRORS = GenerateMirrorListByPredefined(Define.TYPE_LINUX_DISTROS_DEBIAN)
-var BUILDIN_CENTOS_MIRRORS = GenerateMirrorListByPredefined(Define.TYPE_LINUX_DISTROS_CENTOS)
-var BUILDIN_ALPINE_MIRRORS = GenerateMirrorListByPredefined(Define.TYPE_LINUX_DISTROS_ALPINE)
-
-func GetGeoMirrorUrlsByMode(mode int) (mirrors []string) {
-	if mode == Define.TYPE_LINUX_DISTROS_UBUNTU {
-		ubuntuMirrorsOnline, err := GetUbuntuMirrorUrlsByGeo()
-		if err != nil {
-			return BUILDIN_UBUNTU_MIRRORS
+// GetListedMirrorUrlsByMode returns the mirrors listed for mode itself, in
+// list order: those of its registry entry, or else the built-in ones. Unlike
+// GetGeoMirrorUrlsByMode it makes no request and never returns the mirrors of
+// other distributions, so its first entry can stand in for an official
+// address.
+func GetListedMirrorUrlsByMode(reg *distro.Registry, mode int) []string {
+	if reg != nil {
+		if d, ok := reg.GetByType(mode); ok && len(d.Mirrors) > 0 {
+			return builtinMirrorURLs(d.Mirrors)
 		}
-		return ubuntuMirrorsOnline
 	}
-
-	if mode == Define.TYPE_LINUX_DISTROS_UBUNTU_PORTS {
-		ubuntuPortsMirrorsOnline, err := GetUbuntuMirrorUrlsByGeo()
-		if err != nil {
-			return BUILDIN_UBUNTU_PORTS_MIRRORS
-		}
-
-		results := make([]string, 0, len(ubuntuPortsMirrorsOnline))
-		for _, mirror := range ubuntuPortsMirrorsOnline {
-			results = append(results, strings.ReplaceAll(mirror, "/ubuntu/", "/ubuntu-ports/"))
-		}
-		return results
+	if b, ok := builtinByMode[mode]; ok {
+		return builtinMirrorURLs(b.mirrors)
 	}
-
-	if mode == Define.TYPE_LINUX_DISTROS_DEBIAN {
-		return BUILDIN_DEBIAN_MIRRORS
-	}
-
-	if mode == Define.TYPE_LINUX_DISTROS_CENTOS {
-		return BUILDIN_CENTOS_MIRRORS
-	}
-
-	if mode == Define.TYPE_LINUX_DISTROS_ALPINE {
-		return BUILDIN_ALPINE_MIRRORS
-	}
-
-	mirrors = append(mirrors, BUILDIN_UBUNTU_MIRRORS...)
-	mirrors = append(mirrors, BUILDIN_UBUNTU_PORTS_MIRRORS...)
-	mirrors = append(mirrors, BUILDIN_DEBIAN_MIRRORS...)
-	mirrors = append(mirrors, BUILDIN_CENTOS_MIRRORS...)
-	mirrors = append(mirrors, BUILDIN_ALPINE_MIRRORS...)
-	return mirrors
+	return nil
 }
 
-func GetFullMirrorURL(mirror Define.UrlWithAlias) string {
-	if mirror.Http {
+// GetOfficialMirrorURL returns the official address of the distribution, or
+// "" when it has none. A registry entry decides for its type: one loaded from
+// distributions.yaml without official_url has no official address, also when
+// its type is a built-in one.
+func GetOfficialMirrorURL(reg *distro.Registry, mode int) string {
+	if reg != nil {
+		if d, ok := reg.GetByType(mode); ok {
+			return d.OfficialURL
+		}
+	}
+	return builtinByMode[mode].officialURL
+}
+
+func GetFullMirrorURL(mirror distro.URLWithAlias) string {
+	if mirror.HTTP() {
 		if strings.HasPrefix(mirror.URL, "http://") {
 			return mirror.URL
 		}
-		return "http://" + mirror.URL
+		return BuildHTTPURL(mirror.URL)
 	}
-	if mirror.Https {
+	if mirror.HTTPS() {
 		if strings.HasPrefix(mirror.URL, "https://") {
 			return mirror.URL
 		}
-		return "https://" + mirror.URL
+		return BuildHTTPSURL(mirror.URL)
 	}
-	return "https://" + mirror.URL
+	return BuildHTTPSURL(mirror.URL)
 }
 
-func GetMirrorURLByAliases(osType int, alias string) string {
-	switch osType {
-	case Define.TYPE_LINUX_DISTROS_UBUNTU:
-		for _, mirror := range Define.BUILDIN_UBUNTU_MIRRORS {
-			if mirror.Alias == alias {
-				return GetFullMirrorURL(mirror)
+// normalizeAliasURL ensures the alias value is a full URL (adds https:// if missing)
+func normalizeAliasURL(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
+		return raw
+	}
+	return BuildHTTPSURL(raw)
+}
+
+// GetMirrorURLByAliases resolves alias to a fully qualified mirror URL.
+// When reg is non-nil, config-loaded aliases are checked first.
+// Returns "" when the alias cannot be resolved.
+func GetMirrorURLByAliases(reg *distro.Registry, osType int, alias string) string {
+	// The official addresses are listed without an alias, and an empty name
+	// must not resolve to them.
+	if alias == "" {
+		return ""
+	}
+
+	// Prefer registry (config-loaded) aliases when present
+	if reg != nil {
+		if d, ok := reg.GetByType(osType); ok && len(d.Aliases) > 0 {
+			if u, ok := d.Aliases[alias]; ok {
+				return normalizeAliasURL(u)
+			}
+			// Support "cn:tsinghua" by stripping "cn:" prefix
+			if strings.HasPrefix(alias, "cn:") {
+				if u, ok := d.Aliases[strings.TrimPrefix(alias, "cn:")]; ok {
+					return normalizeAliasURL(u)
+				}
 			}
 		}
-	case Define.TYPE_LINUX_DISTROS_UBUNTU_PORTS:
-		for _, mirror := range Define.BUILDIN_UBUNTU_PORTS_MIRRORS {
-			if mirror.Alias == alias {
-				return GetFullMirrorURL(mirror)
-			}
-		}
-	case Define.TYPE_LINUX_DISTROS_DEBIAN:
-		for _, mirror := range Define.BUILDIN_DEBIAN_MIRRORS {
-			if mirror.Alias == alias {
-				return GetFullMirrorURL(mirror)
-			}
-		}
-	case Define.TYPE_LINUX_DISTROS_CENTOS:
-		for _, mirror := range Define.BUILDIN_CENTOS_MIRRORS {
-			if mirror.Alias == alias {
-				return GetFullMirrorURL(mirror)
-			}
-		}
-	case Define.TYPE_LINUX_DISTROS_ALPINE:
-		for _, mirror := range Define.BUILDIN_ALPINE_MIRRORS {
-			if mirror.Alias == alias {
-				return GetFullMirrorURL(mirror)
+	}
+
+	if b, ok := builtinByMode[osType]; ok {
+		for _, m := range b.mirrors {
+			if m.Alias == alias {
+				return GetFullMirrorURL(m)
 			}
 		}
 	}
 	return ""
 }
 
-func GetPredefinedConfiguration(proxyMode int) (string, *regexp.Regexp) {
-	switch proxyMode {
-	case Define.TYPE_LINUX_DISTROS_UBUNTU:
-		return Define.UBUNTU_BENCHMAKR_URL, Define.UBUNTU_HOST_PATTERN
-	case Define.TYPE_LINUX_DISTROS_UBUNTU_PORTS:
-		return Define.UBUNTU_PORTS_BENCHMAKR_URL, Define.UBUNTU_PORTS_HOST_PATTERN
-	case Define.TYPE_LINUX_DISTROS_DEBIAN:
-		return Define.DEBIAN_BENCHMAKR_URL, Define.DEBIAN_HOST_PATTERN
-	case Define.TYPE_LINUX_DISTROS_CENTOS:
-		return Define.CENTOS_BENCHMAKR_URL, Define.CENTOS_HOST_PATTERN
-	case Define.TYPE_LINUX_DISTROS_ALPINE:
-		return Define.ALPINE_BENCHMAKR_URL, Define.ALPINE_HOST_PATTERN
+// GetPredefinedConfiguration returns (benchmarkURL, hostPattern) for
+// the given proxy mode. Registry-loaded entries override built-ins
+// when reg is non-nil.
+func GetPredefinedConfiguration(reg *distro.Registry, proxyMode int) (string, *regexp.Regexp) {
+	if reg != nil {
+		if d, ok := reg.GetByType(proxyMode); ok && d.URLPattern != nil {
+			return d.BenchmarkURL, d.URLPattern
+		}
+	}
+	if b, ok := builtinByMode[proxyMode]; ok {
+		return b.benchmarkURL, b.hostPattern
 	}
 	return "", nil
 }

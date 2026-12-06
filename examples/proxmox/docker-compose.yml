@@ -1,0 +1,19 @@
+name: apt-cache-proxmox
+
+services:
+  apt-proxy:
+    # Build this checkout with the v0.19.2 routing and v0.19.3 URL-joining fixes.
+    image: apt-proxy-proxmox:local
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    command:
+      # Or --mode=debian,proxmox-pbs-client to serve only these two.
+      - --mode=all
+      - --distributions-config=/etc/apt-proxy/distributions.yaml
+      - --cachedir=/var/cache/apt-proxy
+    ports:
+      - "3142:3142"
+    volumes:
+      - ./distributions.yaml:/etc/apt-proxy/distributions.yaml:ro
